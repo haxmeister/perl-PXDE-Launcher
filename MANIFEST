@@ -1,0 +1,7 @@
+LICENSE
+Makefile.PL
+MANIFEST
+README.md
+lib/PXDE/Launcher.pm
+t/10-catalog.t
+t/20-launch.t
