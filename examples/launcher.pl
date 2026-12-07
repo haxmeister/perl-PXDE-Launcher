@@ -7,8 +7,9 @@ use PXDE::Launcher::Window;
 
 my $theme = 'hicolor';
 my $terminal = 'xterm';
-GetOptions('theme=s' => \$theme, 'terminal=s' => \$terminal)
-    or die "Usage: perl examples/launcher.pl [--theme Tango] [--terminal xterm]\n";
+my $hide_on_launch = 0;
+GetOptions('theme=s' => \$theme, 'terminal=s' => \$terminal, 'hide-on-launch!' => \$hide_on_launch)
+    or die "Usage: perl examples/launcher.pl [--theme Tango] [--terminal xterm] [--hide-on-launch]\n";
 die "Unexpected arguments\n" if @ARGV;
 die "An X11 DISPLAY is required\n" unless $ENV{DISPLAY};
 local $ENV{SDL_VIDEO_DRIVER} = 'x11';
@@ -20,7 +21,16 @@ my ($ui, $watch);
 my $quit = 0;
 local $SIG{INT} = local $SIG{TERM} = sub { $quit = 1 };
 my $ok = eval {
-    $ui = PXDE::Launcher::Window->new(launcher => $launcher);
+    $ui = PXDE::Launcher::Window->new(
+        launcher => $launcher, hide_on_launch => $hide_on_launch,
+        on_exit => sub ($id, $process) {
+            if (defined(my $signal = $process->term_signal)) {
+                warn "$id ended with signal $signal\n";
+            } elsif (($process->exit_code // 0) != 0) {
+                warn "$id exited with status " . $process->exit_code . "\n";
+            }
+        },
+    );
     $ui->show;
     my $fd = RmlUi::event_fd();
     # SDL owns this fd and drains it in pump_events.

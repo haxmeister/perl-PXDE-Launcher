@@ -59,5 +59,20 @@ $ui->show;
 $ui->close;
 ok($panel->is_valid && $panel->window->is_visible, 'host survives launcher close');
 ok($panel->update && $panel->render, 'host still renders');
+my ($exit_id, $exit_status);
+my $debug = PXDE::Launcher::Window->new(launcher => $launcher,
+    hide_on_launch => 0, on_exit => sub ($id, $process) {
+        $exit_id = $id;
+        $exit_status = $process->exit_code;
+        $loop->stop;
+    });
+$debug->show;
+my $process = $debug->activate;
+ok($process, 'development window starts app');
+ok($debug->window->is_visible, 'development window stays visible');
+$loop->run_for(2);
+is($exit_id, 'Alpha.desktop', 'exit callback identifies launched app');
+is($exit_status, 0, 'exit callback reports child status');
+$debug->close;
 $panel->window->close;
 done_testing;

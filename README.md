@@ -33,7 +33,11 @@ your current theme with:
 
 Type to search. Click a category to narrow the list. Click an app or use
 the Up and Down keys and press Enter. Escape hides the launcher. The
-standalone example exits when the launcher is hidden or closed.
+standalone example stays open after starting an app so you can test more
+apps and the event loop can collect child exit status. It reports nonzero
+exit codes and signals in your terminal. Escape or closing the window
+ends the example. Add --hide-on-launch to restore the one-shot behavior.
+The reusable window still hides on launch by default.
 
 The app list respects desktop file visibility rules. Search matches names,
 descriptions, keywords, and categories. Apps can appear in more than one

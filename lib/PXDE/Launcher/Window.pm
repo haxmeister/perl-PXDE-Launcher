@@ -10,12 +10,16 @@ sub new ($class, %opt) {
     my $launcher = delete $opt{launcher} // croak 'launcher is required';
     croak 'launcher needs a Linux::Event loop' unless $launcher->loop;
     my $name = delete($opt{name}) // 'pxde-launcher';
+    my $hide_on_launch = delete($opt{hide_on_launch}) // 1;
+    my $on_exit = delete $opt{on_exit};
+    croak 'on_exit must be a code reference' if defined($on_exit) && ref($on_exit) ne 'CODE';
     my %window = (title => 'Applications', width => 580, height => 500,
         resizable => 1, %opt, hidden => 1);
     my $ctx = RmlUi::is_initialized()
         ? RmlUi::create_window($name, %window) : RmlUi::open_window(%window);
     my $self = bless { launcher => $launcher, context => $ctx, query => '',
-        category => '', selected => 0, entries => [], categories => [] }, $class;
+        category => '', selected => 0, entries => [], categories => [],
+        hide_on_launch => $hide_on_launch, on_exit => $on_exit }, $class;
     my $ok = eval {
         $self->{doc} = $ctx->load_document(PXDE::Launcher::View->document_path)
             or die "Cannot load launcher document\n";
@@ -147,12 +151,16 @@ sub _select ($self, $index) {
 }
 sub activate ($self) {
     my $id = $self->selected_id // return;
-    my $process = eval { $self->{launcher}->launch($id) };
+    my %options;
+    if (my $on_exit = $self->{on_exit}) {
+        $options{on_exit} = sub ($process) { $on_exit->($id, $process) };
+    }
+    my $process = eval { $self->{launcher}->launch($id, %options) };
     if (!$process) {
         $self->_status("Cannot start application: $@");
         return;
     }
-    $self->hide;
+    $self->hide if $self->{hide_on_launch};
     return $process;
 }
 sub show ($self) {
@@ -198,6 +206,11 @@ Creates a hidden window. The launcher must have a Linux::Event loop.
 Options include C<name> (the context name when opening an extra window),
 C<width>, C<height>, C<title>, and C<x> and C<y> together.
 
+C<hide_on_launch> defaults to true. Set it to 0 to keep the window open
+when you start an app. C<on_exit> is an optional callback that receives
+the desktop file ID and the process object when the child exits. The
+host must keep the Linux::Event loop running to receive this notice.
+
 =head2 show, hide, close
 
 Show, hide, or destroy only this window. Hiding keeps its contents.
@@ -222,7 +235,8 @@ Rescan desktop files, clear the icon cache, and update the app list.
 
 Filter the results, select a category (empty means all), get the
 current app ID, or start the selected app. On success, activate
-hides the window and returns the process. On failure, it shows an error.
+returns the process and hides the window unless hide_on_launch is false.
+On setup failure, it shows an error.
 
 =head1 LICENSE
 
