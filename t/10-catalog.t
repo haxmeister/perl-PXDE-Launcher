@@ -28,6 +28,8 @@ is_deeply([map { $_->id } $launcher->applications(category => 'Utility', query =
 is_deeply([map { $_->{id} } $launcher->categories], [qw(AudioVideo Development Network Utility Other)], 'main categories only, in order');
 is_deeply([map { $_->id } $launcher->applications(category => 'Other')], ['other.desktop'], 'unknown main category goes to Other');
 ok(!defined $launcher->icon_path($catalog->entry('a.desktop')), 'missing icon is safe');
+my @missing = $launcher->icon_path($catalog->entry('a.desktop'));
+is_deeply(\@missing, [undef], 'missing icon returns one undef in list context');
 ok(!eval { $launcher->launch('hidden.desktop'); 1 }, 'hidden app cannot start');
 like($@, qr/not visible/, 'visibility error');
 ok(!eval { $launcher->launch('a.desktop'); 1 }, 'loop required for launch');

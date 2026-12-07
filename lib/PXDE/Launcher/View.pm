@@ -18,13 +18,15 @@ sub escape ($text) {
     $text =~ s/\}/&#125;/g;
     return $text;
 }
-sub icon_markup ($class, $path) {
+sub icon_markup ($class, $path = undef) {
     if (defined $path) {
         # The DOM expects Unicode, while Linux filenames may contain raw bytes.
         $path = eval { decode('UTF-8', $path, FB_CROAK) } unless utf8::is_utf8($path);
         if (defined $path && $path =~ m{\A/}) {
             my $tag = $path =~ /\.svg\z/i ? 'svg' : 'img';
-            return '<' . $tag . ' class="icon" src="' . escape($path) . '"/>';
+            # RmlUi 6.3 treats one leading slash as its asset-root marker.
+            # Add that marker before the actual absolute Linux filename.
+            return '<' . $tag . ' class="icon" src="' . escape('/' . $path) . '"/>';
         }
     }
     return '<span class="icon fallback"></span>';
@@ -43,7 +45,7 @@ sub app_markup ($class, $launcher, $entries) {
         my $entry = $entries->[$_];
         '<button id="app-' . $_ . '" class="app' . ($_ == 0 ? ' selected' : '') .
             '" title="' . escape($entry->comment // $entry->name) . '">' .
-            $class->icon_markup($launcher->icon_path($entry)) .
+            $class->icon_markup(scalar $launcher->icon_path($entry)) .
             '<span class="name">' . escape($entry->name) . '</span></button>';
     } 0 .. $#$entries;
 }

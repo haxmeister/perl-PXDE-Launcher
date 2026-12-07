@@ -62,8 +62,8 @@ sub applications ($self, %opt) {
 }
 sub icon_path ($self, $entry) {
     my $name = $entry->icon;
-    return unless defined($name) && length($name);
-    return $self->{icons}->lookup($name, size => $self->{icon_size}, formats => ['png', 'svg']);
+    return undef unless defined($name) && length($name);
+    return scalar $self->{icons}->lookup($name, size => $self->{icon_size}, formats => ['png', 'svg']);
 }
 sub launch ($self, $id, %opt) {
     my $entry = $self->{catalog}->entry($id);

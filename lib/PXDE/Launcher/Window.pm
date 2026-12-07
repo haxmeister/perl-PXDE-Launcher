@@ -51,18 +51,21 @@ sub _listen ($self) {
         return unless $weak;
         my $key = $event->{parameters}{key_identifier} // 0;
         if ($key == KI_ESCAPE) {
+            $event->stop_propagation if $event->is_interruptible;
             RmlUi::defer(sub { $weak->hide if $weak });
-        } elsif ($event->{target}->id eq 'search') {
+        } elsif ($event->{target}->id eq 'search' &&
+                ($key == KI_UP || $key == KI_DOWN || $key == KI_RETURN || $key == KI_NUMPADENTER)) {
+            $event->stop_propagation if $event->is_interruptible;
             RmlUi::defer(sub {
                 return unless $weak;
                 if ($key == KI_UP || $key == KI_DOWN) {
                     $weak->_select($weak->{selected} + ($key == KI_UP ? -1 : 1));
-                } elsif ($key == KI_RETURN || $key == KI_NUMPADENTER) {
+                } else {
                     $weak->activate;
                 }
-            }) if $key == KI_UP || $key == KI_DOWN || $key == KI_RETURN || $key == KI_NUMPADENTER;
+            });
         }
-    });
+    }, 1); # Capture before the text widget consumes navigation keys.
     for my $slot (qw(categories apps)) {
         $self->_el($slot)->add_event_listener(click => sub ($event) {
             return unless $weak;
