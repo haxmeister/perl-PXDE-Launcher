@@ -12,3 +12,5 @@ t/10-catalog.t
 t/20-launch.t
 t/30-view.t
 t/40-window.t
+lib/PXDE/Launcher/Remote.pm
+t/50-remote.t

@@ -29,11 +29,15 @@ jobs:
           git -C /tmp/desktop-entry checkout c8822fc825cb66882e60acd031f9bd978e5e3ae4
           (cd /tmp/desktop-entry && perl Makefile.PL && make && make install)
           git clone https://github.com/haxmeister/perl-PXDE-IconTheme.git /tmp/icon-theme
-          git -C /tmp/icon-theme checkout bb39bfef7452adf82699dede19849aad8ab89dfc
+          git -C /tmp/icon-theme checkout 924eca0186997cce4e62894009b74b1e41fa2031
           (cd /tmp/icon-theme && perl Makefile.PL && make && make install)
+          git clone https://github.com/haxmeister/perl-PXDE-Service.git /tmp/pxde-service
+          git -C /tmp/pxde-service checkout 582fd127c38e4f45bb846a6d58e3f5b5f33b87ec
+          (cd /tmp/pxde-service && perl Makefile.PL && make && make install)
       - name: Build and test including native windows
         env:
           PXDE_LAUNCHER_TEST_WINDOW: '1'
+          PXDE_REQUIRE_SERVICE: '1'
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           perl Makefile.PL

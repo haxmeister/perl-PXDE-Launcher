@@ -126,7 +126,7 @@ sub _results ($self, $preserve = 0, $mark = undef) {
             }
         }
     }
-    $self->_status('');
+    $self->_status($self->{launcher}->can('is_remote') ? ($self->{launcher}->error // '') : '');
     $mark->('build native DOM') if $mark;
 }
 sub _status ($self, $text) {
@@ -146,6 +146,7 @@ sub category ($self, $id) {
 }
 sub refresh ($self) {
     $self->{launcher}->refresh;
+    return if $self->{launcher}->can('is_remote');
     $self->{launcher}->icons->invalidate;
     $self->_rebuild(1);
     $self->{dirty} = 0;
@@ -158,6 +159,12 @@ sub watch ($self, %opt) {
     croak 'on_error must be a code reference' unless ref($on_error) eq 'CODE';
     my $weak = $self;
     weaken($weak);
+    if ($self->{launcher}->can('is_remote')) {
+        croak 'Launcher window is already watching' if $self->{remote_watch};
+        $self->{launcher}->watch(sub { $weak->{dirty}=1 if $weak });
+        $self->{remote_watch}=1;
+        return $self;
+    }
     my $loop = $self->{launcher}->loop;
     my $ok = eval {
         $self->{catalog_watch} = $self->{launcher}->catalog->watch(
@@ -182,6 +189,7 @@ sub watch ($self, %opt) {
     return $self;
 }
 sub unwatch ($self) {
+    $self->{launcher}->unwatch if delete $self->{remote_watch};
     for my $key (qw(catalog_watch icon_watch)) {
         my $handle = delete $self->{$key};
         $handle->cancel if $handle;
@@ -219,6 +227,26 @@ sub activate ($self) {
     if ($self->{dirty}) {
         $self->_apply_changes;
         return unless ($self->selected_id // '') eq $id;
+    }
+    if ($self->{launcher}->can('launch_async')) {
+        return if $self->{launch_pending};
+        my $weak=$self; weaken($weak);
+        $self->{launch_pending}=1;
+        my $ok=eval {
+            $self->{launcher}->launch_async($id,sub ($reply) {
+                return unless $weak && $weak->{context}->is_valid;
+                delete $weak->{launch_pending};
+                if ($reply->{status} eq 'ok') {
+                    $weak->hide if $weak->{hide_on_launch};
+                    $weak->_status('');
+                } else {
+                    $weak->_status('Cannot start application: '.($reply->{error}//'Unknown result'));
+                }
+            });
+            1;
+        };
+        unless ($ok) { delete $self->{launch_pending}; $self->_status("Cannot start application: $@") }
+        return;
     }
     my %options;
     if (my $on_exit = $self->{on_exit}) {

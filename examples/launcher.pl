@@ -4,15 +4,15 @@ our $STARTED;
 BEGIN { $STARTED = clock_gettime(CLOCK_MONOTONIC) }
 use Getopt::Long qw(GetOptions);
 use Linux::Event::Loop;
-use PXDE::Launcher;
 use PXDE::Launcher::Window;
 
 my $theme = 'hicolor';
 my $terminal = 'xterm';
 my $hide_on_launch = 0;
 my $timing = 0;
-GetOptions('theme=s' => \$theme, 'terminal=s' => \$terminal, 'hide-on-launch!' => \$hide_on_launch, 'timing' => \$timing)
-    or die "Usage: perl examples/launcher.pl [--theme Tango] [--terminal xterm] [--hide-on-launch] [--timing]\n";
+my $service = 0;
+GetOptions('theme=s' => \$theme, 'terminal=s' => \$terminal, 'hide-on-launch!' => \$hide_on_launch, 'timing' => \$timing, 'service!' => \$service)
+    or die "Usage: perl examples/launcher.pl [--theme Tango] [--terminal xterm] [--hide-on-launch] [--timing] [--service]\n";
 die "Unexpected arguments\n" if @ARGV;
 die "An X11 DISPLAY is required\n" unless $ENV{DISPLAY};
 local $ENV{SDL_VIDEO_DRIVER} = 'x11';
@@ -28,11 +28,20 @@ mark('load modules / options');
 my $loop = Linux::Event::Loop->new;
 my @terminal = $terminal eq 'xfce4-terminal'
     ? ($terminal, '--disable-server', '--execute') : ($terminal, '-e');
-my $launcher = PXDE::Launcher->new(loop => $loop, theme => $theme, terminal => \@terminal);
-mark('loop and catalog');
-if ($timing) {
-    printf STDERR "icon theme %s; batch lookup %s\n", $theme,
-        $launcher->icons->can('lookup_many') ? 'enabled' : 'unavailable';
+my $launcher;
+if ($service) {
+    require PXDE::Launcher::Remote;
+    $launcher = PXDE::Launcher::Remote->new(loop=>$loop)->wait_ready;
+    mark('service catalog / icons');
+    say STDERR 'service icon theme ', $launcher->theme if $timing;
+} else {
+    require PXDE::Launcher;
+    $launcher = PXDE::Launcher->new(loop=>$loop,theme=>$theme,terminal=>\@terminal);
+    mark('loop and catalog');
+    if ($timing) {
+        printf STDERR "icon theme %s; batch lookup %s\n", $theme,
+            $launcher->icons->can('lookup_many') ? 'enabled' : 'unavailable';
+    }
 }
 my ($ui, $watch);
 my $quit = 0;
@@ -77,4 +86,5 @@ my $ok = eval {
 my $error = $@;
 $watch->cancel if $watch;
 $ui->close if $ui;
+$launcher->close if $service;
 die $error unless $ok;

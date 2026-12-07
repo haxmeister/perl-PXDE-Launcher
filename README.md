@@ -94,3 +94,29 @@ Run perldoc PXDE::Launcher and perldoc PXDE::Launcher::Window for method
 guides.
 
 MIT license. Copyright 2026 Joshua S. Day.
+
+## Use the shared desktop service
+
+Install PXDE::Service 0.001 from its development branch. Start the
+service in a separate terminal:
+
+```sh
+pxde-service --icon-theme Tango --terminal xfce4-terminal
+```
+
+Run the launcher from its source tree:
+
+```sh
+perl -Mblib examples/launcher.pl --service --timing
+```
+
+Service mode reads the catalog and icon paths from the running service.
+It does not scan desktop files or start local file watchers. Search
+uses a local copy. Change events refresh that copy through IPC.
+Launches go through the service; the window hides only on success.
+
+The service chooses the icon theme and terminal. Without --service,
+the example still uses standalone mode. If the service is unavailable,
+the launcher reports an error rather than falling back silently.
+After disconnect the old list remains visible but launches fail.
+Compare --timing in both modes after starting the service.
