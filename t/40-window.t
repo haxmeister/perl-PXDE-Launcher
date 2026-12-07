@@ -72,7 +72,9 @@ my $debug = PXDE::Launcher::Window->new(launcher => $launcher,
 ok($debug->needs_redraw, 'deferred initial build is pending');
 ok(!defined $debug->selected_id, 'deferred build has no selection yet');
 $debug->watch(coalesce => 0.01);
-$debug->show;
+my @stages;
+$debug->show(sub ($label) { push @stages, $label });
+is_deeply(\@stages, ['categories', 'filter / sort (3 apps)', 'resolve icon paths', 'generate markup', 'build native DOM', 'show native window', 'layout / load images'], 'startup timing reports distinct stages');
 ok(!$debug->needs_redraw, 'first show builds watched list');
 is($debug->selected_id, 'Alpha.desktop', 'initial build selects first app');
 my $process = $debug->activate;

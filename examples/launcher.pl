@@ -30,6 +30,10 @@ my @terminal = $terminal eq 'xfce4-terminal'
     ? ($terminal, '--disable-server', '--execute') : ($terminal, '-e');
 my $launcher = PXDE::Launcher->new(loop => $loop, theme => $theme, terminal => \@terminal);
 mark('loop and catalog');
+if ($timing) {
+    printf STDERR "icon theme %s; batch lookup %s\n", $theme,
+        $launcher->icons->can('lookup_many') ? 'enabled' : 'unavailable';
+}
 my ($ui, $watch);
 my $quit = 0;
 local $SIG{INT} = local $SIG{TERM} = sub { $quit = 1 };
@@ -47,8 +51,7 @@ my $ok = eval {
     mark('native window / document');
     $ui->watch;
     mark('start file monitors');
-    $ui->show;
-    mark('list / icons / layout');
+    $ui->show($timing ? \&mark : undef);
     $ui->draw;
     mark('first frame');
     my $fd = RmlUi::event_fd();

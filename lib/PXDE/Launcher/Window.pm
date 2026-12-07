@@ -98,19 +98,25 @@ sub _listen ($self) {
         });
     }
 }
-sub _rebuild ($self, $preserve = 0) {
+sub _rebuild ($self, $preserve = 0, $mark = undef) {
     my @categories = ({id => '', label => 'All applications'}, $self->{launcher}->categories);
     $self->{category} = '' unless grep { $_->{id} eq $self->{category} } @categories;
     $self->{categories} = \@categories;
     $self->_el('categories')->set_inner_rml(PXDE::Launcher::View->category_markup(\@categories, $self->{category}));
-    $self->_results($preserve);
+    $mark->('categories') if $mark;
+    $self->_results($preserve, $mark);
 }
-sub _results ($self, $preserve = 0) {
+sub _results ($self, $preserve = 0, $mark = undef) {
     my $old = $preserve ? $self->selected_id : undef;
     my @entries = $self->{launcher}->applications(query => $self->{query}, category => $self->{category});
     $self->{entries} = \@entries;
     $self->{selected} = 0;
-    $self->_el('apps')->set_inner_rml(PXDE::Launcher::View->app_markup($self->{launcher}, \@entries));
+    $mark->('filter / sort (' . scalar(@entries) . ' apps)') if $mark;
+    my $paths = $self->{launcher}->icon_paths(\@entries);
+    $mark->('resolve icon paths') if $mark;
+    my $markup = PXDE::Launcher::View->app_markup($self->{launcher}, \@entries, $paths);
+    $mark->('generate markup') if $mark;
+    $self->_el('apps')->set_inner_rml($markup);
     $self->_el('apps')->set_scroll_offset(0, 0);
     if (defined $old) {
         for my $i (0 .. $#entries) {
@@ -121,6 +127,7 @@ sub _results ($self, $preserve = 0) {
         }
     }
     $self->_status('');
+    $mark->('build native DOM') if $mark;
 }
 sub _status ($self, $text) {
     $self->_el('status')->set_inner_rml(PXDE::Launcher::View::escape($text));
@@ -181,9 +188,9 @@ sub unwatch ($self) {
     }
 }
 sub needs_redraw ($self) { !!$self->{dirty} }
-sub _apply_changes ($self) {
+sub _apply_changes ($self, $mark = undef) {
     return unless $self->{dirty};
-    $self->_rebuild(1);
+    $self->_rebuild(1, $mark);
     $self->{dirty} = 0;
 }
 sub _select ($self, $index) {
@@ -225,11 +232,13 @@ sub activate ($self) {
     $self->hide if $self->{hide_on_launch};
     return $process;
 }
-sub show ($self) {
-    $self->_apply_changes;
+sub show ($self, $mark = undef) {
+    $self->_apply_changes($mark);
     $self->window->show;
+    $mark->('show native window') if $mark;
     $self->{context}->update;
     $self->_el('search')->focus;
+    $mark->('layout / load images') if $mark;
 }
 sub hide ($self) { $self->window->hide }
 sub close ($self) {
@@ -286,6 +295,9 @@ host must keep the Linux::Event loop running to receive this notice.
 =head2 show, hide, close
 
 Show, hide, or destroy only this window. Hiding keeps its contents.
+For profiling, show accepts an optional code reference that receives a
+label after each stage of opening the window. The callback must not
+change the window or model.
 Call close before dropping the object. The host must remove any
 borrowed event fd watch before closing the final native window.
 

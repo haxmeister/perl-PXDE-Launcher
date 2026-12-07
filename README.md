@@ -39,6 +39,8 @@ exit codes and signals in your terminal. Escape or closing the window
 ends the example. Add --hide-on-launch to restore the one-shot behavior.
 The reusable window still hides on launch by default.
 Add `--timing` to print the time spent in each startup step, in milliseconds.
+It reports icon lookup, markup generation, native DOM creation and layout
+separately, and tells you if batch icon lookup is available.
 The app list uses batch icon lookup when available; it also works with
 older PXDE::IconTheme versions.
 

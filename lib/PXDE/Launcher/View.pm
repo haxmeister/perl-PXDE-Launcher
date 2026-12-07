@@ -39,9 +39,9 @@ sub category_markup ($class, $categories, $active) {
             escape($item->{label}) . '</button>';
     } 0 .. $#$categories;
 }
-sub app_markup ($class, $launcher, $entries) {
+sub app_markup ($class, $launcher, $entries, $paths = undef) {
     return '<div class="empty">No matching applications.</div>' unless @$entries;
-    my $paths = $launcher->can('icon_paths') ? $launcher->icon_paths($entries)
+    $paths //= $launcher->can('icon_paths') ? $launcher->icon_paths($entries)
         : [map { scalar $launcher->icon_path($_) } @$entries];
     return join '', map {
         my $entry = $entries->[$_];
