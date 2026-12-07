@@ -38,6 +38,7 @@ apps and the event loop can collect child exit status. It reports nonzero
 exit codes and signals in your terminal. Escape or closing the window
 ends the example. Add --hide-on-launch to restore the one-shot behavior.
 The reusable window still hides on launch by default.
+Add `--timing` to print the time spent in each startup step, in milliseconds.
 
 The app list respects desktop file visibility rules. Search matches names,
 descriptions, keywords, and categories. Apps can appear in more than one
@@ -68,7 +69,8 @@ The host must pump SDL events for all windows and update and draw each
 visible window when needed. The launcher does not create its own loop
 or thread. It can be hidden and shown again. Call watch to enable live desktop-file and icon-folder
 updates, and call draw when needs_redraw is true and the window is visible.
-Call refresh to rescan manually. Call close to destroy just the launcher.
+Pass `defer_build => 1` to new if you will start the watches before show.
+This avoids building the app list twice. Call refresh to rescan manually. Call close to destroy just the launcher.
 
 See examples/launcher.pl for a Linux::Event driver using the shared
 SDL event descriptor and a 50 ms fallback deadline. The descriptor

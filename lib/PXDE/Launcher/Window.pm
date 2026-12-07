@@ -11,6 +11,7 @@ sub new ($class, %opt) {
     croak 'launcher needs a Linux::Event loop' unless $launcher->loop;
     my $name = delete($opt{name}) // 'pxde-launcher';
     my $hide_on_launch = delete($opt{hide_on_launch}) // 1;
+    my $defer_build = delete($opt{defer_build}) // 0;
     my $on_exit = delete $opt{on_exit};
     croak 'on_exit must be a code reference' if defined($on_exit) && ref($on_exit) ne 'CODE';
     my %window = (title => 'Applications', width => 580, height => 500,
@@ -24,7 +25,8 @@ sub new ($class, %opt) {
         $self->{doc} = $ctx->load_document(PXDE::Launcher::View->document_path)
             or die "Cannot load launcher document\n";
         $self->_listen;
-        $self->_rebuild;
+        if ($defer_build) { $self->{dirty} = 1 }
+        else { $self->_rebuild }
         $self->{doc}->show;
         1;
     };
@@ -112,7 +114,10 @@ sub _results ($self, $preserve = 0) {
     $self->_el('apps')->set_scroll_offset(0, 0);
     if (defined $old) {
         for my $i (0 .. $#entries) {
-            if ($entries[$i]->id eq $old) { $self->_select($i); last }
+            if ($entries[$i]->id eq $old) {
+                $self->_select($i) if $i != 0;
+                last;
+            }
         }
     }
     $self->_status('');
@@ -121,11 +126,13 @@ sub _status ($self, $text) {
     $self->_el('status')->set_inner_rml(PXDE::Launcher::View::escape($text));
 }
 sub search ($self, $query) {
+    $self->_apply_changes;
     return if $query eq $self->{query};
     $self->{query} = $query;
     $self->_results;
 }
 sub category ($self, $id) {
+    $self->_apply_changes if !@{$self->{categories}};
     croak 'Unknown launcher category' unless grep { $_->{id} eq $id } @{$self->{categories}};
     $self->{category} = $id;
     $self->_rebuild;
@@ -264,6 +271,12 @@ If a native RmlUi runtime is already open, this adds another window.
 Creates a hidden window. The launcher must have a Linux::Event loop.
 Options include C<name> (the context name when opening an extra window),
 C<width>, C<height>, C<title>, and C<x> and C<y> together.
+
+C<defer_build> defaults to false. Set it to true if you plan to call
+watch before showing the window. This skips the first list build so the
+app list and icons are loaded only once, after the watches are ready.
+Until show, draw, refresh, search or category builds the list, selected_id
+returns undef.
 
 C<hide_on_launch> defaults to true. Set it to 0 to keep the window open
 when you start an app. C<on_exit> is an optional callback that receives
