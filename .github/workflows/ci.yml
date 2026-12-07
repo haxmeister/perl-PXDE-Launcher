@@ -23,16 +23,16 @@ jobs:
         env:
           MAKEFLAGS: -j2
         run: |
-          cpanm --notest 'Linux::Event@0.120'
+          cpanm --notest 'Linux::Event@0.121'
           cpanm --notest 'RmlUi@0.06'
           git clone https://github.com/haxmeister/perl-PXDE-DesktopEntry.git /tmp/desktop-entry
           git -C /tmp/desktop-entry checkout c8822fc825cb66882e60acd031f9bd978e5e3ae4
           (cd /tmp/desktop-entry && perl Makefile.PL && make && make install)
           git clone https://github.com/haxmeister/perl-PXDE-IconTheme.git /tmp/icon-theme
-          git -C /tmp/icon-theme checkout 924eca0186997cce4e62894009b74b1e41fa2031
+          git -C /tmp/icon-theme checkout 81aab2464f0e26889eb85c82269e348cd3afa5bd
           (cd /tmp/icon-theme && perl Makefile.PL && make && make install)
           git clone https://github.com/haxmeister/perl-PXDE-Service.git /tmp/pxde-service
-          git -C /tmp/pxde-service checkout 582fd127c38e4f45bb846a6d58e3f5b5f33b87ec
+          git -C /tmp/pxde-service checkout 80597b6ea7c5171fac54d61d2714f7f5694ce4a2
           (cd /tmp/pxde-service && perl Makefile.PL && make && make install)
       - name: Build and test including native windows
         env:
@@ -43,4 +43,7 @@ jobs:
           perl Makefile.PL
           make
           xvfb-run -a make test
+          podchecker lib/PXDE/Launcher.pm lib/PXDE/Launcher/Window.pm lib/PXDE/Launcher/Remote.pm
+          make distcheck
           xvfb-run -a make disttest
+          make dist

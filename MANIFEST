@@ -14,3 +14,6 @@ t/30-view.t
 t/40-window.t
 lib/PXDE/Launcher/Remote.pm
 t/50-remote.t
+Changes
+MANIFEST.SKIP
+SECURITY.md

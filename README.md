@@ -88,7 +88,7 @@ to start. Icon theme selection is explicit. The standalone example watches deskt
 inotify, with no periodic scans. The search and selected app are kept
 when possible. Icons whose paths change are refreshed; a file replaced
 at the same path may remain in RmlUi's image cache until the window is
-recreated. This is an initial development branch.
+recreated. This is the first release of the launcher.
 
 Run perldoc PXDE::Launcher and perldoc PXDE::Launcher::Window for method
 guides.
@@ -97,7 +97,7 @@ MIT license. Copyright 2026 Joshua S. Day.
 
 ## Use the shared desktop service
 
-Install PXDE::Service 0.001 from its development branch. Start the
+Install PXDE::Service 0.001 or newer. Start the
 service in a separate terminal:
 
 ```sh
@@ -120,3 +120,6 @@ the example still uses standalone mode. If the service is unavailable,
 the launcher reports an error rather than falling back silently.
 After disconnect the old list remains visible but launches fail.
 Compare --timing in both modes after starting the service.
+When running in PXDE::Session, use the existing service rather than starting
+a second one. Run the launcher from a terminal inside that session so it
+inherits the correct display and runtime directory.
