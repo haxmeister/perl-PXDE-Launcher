@@ -1,0 +1,54 @@
+use v5.36;
+use Test::More;
+use File::Temp qw(tempdir);
+use File::Path qw(make_path);
+use Linux::Event::Loop;
+use PXDE::Launcher;
+use PXDE::Launcher::Window;
+use RmlUi::Input qw(KI_DOWN KI_ESCAPE KI_RETURN);
+plan skip_all => 'set PXDE_LAUNCHER_TEST_WINDOW=1 to open native windows'
+    unless $ENV{PXDE_LAUNCHER_TEST_WINDOW};
+local $ENV{SDL_VIDEO_DRIVER} = 'x11';
+my $dir = tempdir(CLEANUP => 1);
+make_path("$dir/applications");
+open my $svg, '>', "$dir/icon.svg" or die $!;
+print {$svg} '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red"/></svg>';
+close $svg or die $!;
+for my $name (qw(Alpha Beta)) {
+    open my $fh, '>', "$dir/applications/$name.desktop" or die $!;
+    print {$fh} "[Desktop Entry]\nType=Application\nName=$name\nExec=/bin/true\nIcon=$dir/icon.svg\nCategories=Utility;\n";
+    close $fh or die $!;
+}
+my $loop = Linux::Event::Loop->new;
+my $launcher = PXDE::Launcher->new(loop => $loop,
+    catalog => PXDE::DesktopEntry::Catalog->new(data_dirs => [$dir]));
+my $panel = RmlUi::open_window(title => 'Host', width => 200, height => 80);
+my $ui = PXDE::Launcher::Window->new(launcher => $launcher);
+ok(!$ui->window->is_visible, 'launcher starts hidden');
+ok($panel->window->is_visible, 'host remains visible');
+$ui->show;
+ok($ui->window->is_visible, 'show launcher');
+ok($ui->draw, 'draw native window');
+is($ui->selected_id, 'Alpha.desktop', 'initial selection');
+my $search = $ui->document->get_element_by_id('search');
+$search->dispatch_event('keydown', {key_identifier => KI_DOWN});
+is($ui->selected_id, 'Beta.desktop', 'keyboard navigation');
+$search->dispatch_event('change', {value => 'alpha'});
+is($ui->selected_id, 'Alpha.desktop', 'search updates list');
+$search->dispatch_event('change', {value => 'missing'});
+ok(!defined $ui->selected_id, 'empty search has no selection');
+$search->dispatch_event('change', {value => ''});
+$ui->document->get_element_by_id('category-1')->dispatch_event('click');
+is($ui->selected_id, 'Alpha.desktop', 'category click');
+$search->dispatch_event('keydown', {key_identifier => KI_ESCAPE});
+ok(!$ui->window->is_visible, 'Escape hides window');
+$ui->show;
+$search->dispatch_event('keydown', {key_identifier => KI_RETURN});
+ok(!$ui->window->is_visible, 'successful launch hides window');
+$loop->run_for(0.1);
+$ui->show;
+$ui->close;
+ok($panel->is_valid && $panel->window->is_visible, 'host survives launcher close');
+ok($panel->update && $panel->render, 'host still renders');
+$panel->window->close;
+done_testing;

@@ -1,0 +1,42 @@
+name: Launcher CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        perl: ['5.36', '5.44']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: shogo82148/actions-setup-perl@c3e9892cade8a01db1a8498b756f48d6ca98b678
+        with:
+          perl-version: ${{ matrix.perl }}
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libssl-dev libfreetype6-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libxrender-dev libasound2-dev libudev-dev
+      - name: Install dependencies
+        env:
+          MAKEFLAGS: -j2
+        run: |
+          cpanm --notest 'Linux::Event@0.120'
+          cpanm --notest 'RmlUi@0.06'
+          git clone https://github.com/haxmeister/perl-PXDE-DesktopEntry.git /tmp/desktop-entry
+          git -C /tmp/desktop-entry checkout c8822fc825cb66882e60acd031f9bd978e5e3ae4
+          (cd /tmp/desktop-entry && perl Makefile.PL && make && make install)
+          git clone https://github.com/haxmeister/perl-PXDE-IconTheme.git /tmp/icon-theme
+          git -C /tmp/icon-theme checkout d938fda43e0b090a1973c55b0d30b810e5d44af4
+          (cd /tmp/icon-theme && perl Makefile.PL && make && make install)
+      - name: Build and test including native windows
+        env:
+          PXDE_LAUNCHER_TEST_WINDOW: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          perl Makefile.PL
+          make
+          xvfb-run -a make test
+          xvfb-run -a make disttest

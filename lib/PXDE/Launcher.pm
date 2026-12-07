@@ -17,10 +17,11 @@ my %labels = (map { @$_ } @categories);
 $labels{Other} = 'Other';
 
 sub new ($class, %opt) {
+    my $theme = delete($opt{theme}) // 'hicolor';
     my $self = bless {
         catalog => delete($opt{catalog}) // PXDE::DesktopEntry::Catalog->new,
         icons => delete($opt{icons}) // PXDE::IconTheme->new(
-            theme => delete($opt{theme}) // 'hicolor', formats => ['png', 'svg']),
+            theme => $theme, formats => ['png', 'svg']),
         loop => delete($opt{loop}),
         terminal => delete($opt{terminal}),
         exec_fallback => delete($opt{exec_fallback}) // 1,
@@ -56,7 +57,8 @@ sub applications ($self, %opt) {
     croak 'Unknown category' if length($category) && !exists $labels{$category};
     my @entries = $query =~ /\S/ ? $self->{catalog}->search($query) : $self->{catalog}->applications;
     @entries = grep { my $e = $_; grep { $_ eq $category } _groups($e) } @entries if length $category;
-    return sort { fc($a->name) cmp fc($b->name) || $a->id cmp $b->id } @entries;
+    @entries = sort { fc($a->name) cmp fc($b->name) || $a->id cmp $b->id } @entries;
+    return @entries;
 }
 sub icon_path ($self, $entry) {
     my $name = $entry->icon;

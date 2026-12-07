@@ -1,0 +1,46 @@
+use v5.36;
+use Getopt::Long qw(GetOptions);
+use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
+use Linux::Event::Loop;
+use PXDE::Launcher;
+use PXDE::Launcher::Window;
+
+my $theme = 'hicolor';
+my $terminal = 'xterm';
+GetOptions('theme=s' => \$theme, 'terminal=s' => \$terminal)
+    or die "Usage: perl examples/launcher.pl [--theme Tango] [--terminal xterm]\n";
+die "Unexpected arguments\n" if @ARGV;
+die "An X11 DISPLAY is required\n" unless $ENV{DISPLAY};
+local $ENV{SDL_VIDEO_DRIVER} = 'x11';
+my $loop = Linux::Event::Loop->new;
+my @terminal = $terminal eq 'xfce4-terminal'
+    ? ($terminal, '--disable-server', '--execute') : ($terminal, '-e');
+my $launcher = PXDE::Launcher->new(loop => $loop, theme => $theme, terminal => \@terminal);
+my ($ui, $watch);
+my $quit = 0;
+local $SIG{INT} = local $SIG{TERM} = sub { $quit = 1 };
+my $ok = eval {
+    $ui = PXDE::Launcher::Window->new(launcher => $launcher);
+    $ui->show;
+    my $fd = RmlUi::event_fd();
+    # SDL owns this fd and drains it in pump_events.
+    $watch = $loop->watch(fd => $fd, read => sub {}) if defined $fd;
+    my $deadline = 0;
+    while (!$quit && $ui->window->is_visible && !$ui->window->close_requested) {
+        my $events = RmlUi::pump_events(256);
+        last if !$ui->window->is_visible || $ui->window->close_requested;
+        my $now = clock_gettime(CLOCK_MONOTONIC);
+        if ($events || $now >= $deadline) {
+            $ui->draw;
+            $deadline = clock_gettime(CLOCK_MONOTONIC) + RmlUi::next_update_delay();
+        }
+        my $wait = $deadline - clock_gettime(CLOCK_MONOTONIC);
+        $wait = 0.05 if $wait > 0.05;
+        $loop->run_once($events == 256 || $wait <= 0 ? 0 : int($wait * 1000 + 0.999));
+    }
+    1;
+};
+my $error = $@;
+$watch->cancel if $watch;
+$ui->close if $ui;
+die $error unless $ok;

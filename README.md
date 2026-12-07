@@ -3,39 +3,80 @@
 Find, search, and start Linux desktop apps from Perl. This library is part
 of PXDE, but it does not need the PXDE panel.
 
-This first development checkpoint provides the app list and launch logic.
-The graphical launcher is the next layer.
-
 ## Requirements
 
-Linux, Perl 5.36 or newer, PXDE::DesktopEntry 0.001, PXDE::IconTheme 0.001,
-Linux::Event 0.120, and RmlUi 0.06 or newer. Install the PXDE libraries
-from their GitHub repositories if they are not yet on CPAN.
+Linux, X11, Perl 5.36 or newer, PXDE::DesktopEntry 0.001, PXDE::IconTheme
+0.001, Linux::Event 0.120, and RmlUi 0.06 or newer. Install the PXDE
+libraries from their GitHub repositories if they are not yet on CPAN.
 
 ## Build and test
 
     perl Makefile.PL
     make test
 
-## Find apps
+To run the graphical tests on your desktop:
 
-    use v5.36;
-    use PXDE::Launcher;
-    my $launcher = PXDE::Launcher->new(theme => 'Tango');
-    say $_->name for $launcher->applications(query => 'editor');
+    PXDE_LAUNCHER_TEST_WINDOW=1 make test
+
+Or use a private X11 display:
+
+    PXDE_LAUNCHER_TEST_WINDOW=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a make test
+
+## Try the launcher
+
+    perl -Mblib examples/launcher.pl --theme Tango --terminal xfce4-terminal
+
+Choose your installed icon theme. The default is hicolor. On XFCE, check
+your current theme with:
+
+    xfconf-query -c xsettings -p /Net/IconThemeName
+
+Type to search. Click a category to narrow the list. Click an app or use
+the Up and Down keys and press Enter. Escape hides the launcher. The
+standalone example exits when the launcher is hidden or closed.
 
 The app list respects desktop file visibility rules. Search matches names,
 descriptions, keywords, and categories. Apps can appear in more than one
-category. The launcher does not run a shell to start apps.
+category. PNG and SVG icons are supported. Missing icons show a placeholder.
+The launcher does not run a shell to start apps.
 
-To start an app, pass a Linux::Event loop to the constructor and call
-launch with the desktop file ID. Keep that loop running to collect the
-child's exit status. Terminal apps need a terminal command prefix.
+## Use the library
+
+    use v5.36;
+    use PXDE::Launcher;
+    use Linux::Event::Loop;
+    my $loop = Linux::Event::Loop->new;
+    my $launcher = PXDE::Launcher->new(loop => $loop, theme => 'Tango');
+    say $_->name for $launcher->applications(query => 'editor');
+
+To start an app, call launch with the desktop file ID. Keep the loop
+running to collect the child's exit status. Terminal apps need a terminal
+command prefix, for example ['xfce4-terminal', '--disable-server', '--execute'].
+
+## Add a window to an existing application
+
+    use PXDE::Launcher::Window;
+    my $ui = PXDE::Launcher::Window->new(launcher => $launcher);
+    $ui->show;
+
+If RmlUi already has a native window, the launcher opens a second one.
+The host must pump SDL events for all windows and update and draw each
+visible window when needed. The launcher does not create its own loop
+or thread. It can be hidden and shown again. Call refresh to rescan
+desktop files and icons. Call close to destroy just the launcher.
+
+See examples/launcher.pl for a Linux::Event driver using the shared
+SDL event descriptor and a 50 ms fallback deadline. The descriptor
+is only a readiness hint. SDL owns it; never read or close it yourself.
+
+## Current limits
 
 D-Bus activation is not yet supported. The launcher uses the Exec fallback
 provided by PXDE::DesktopEntry. Apps without a usable Exec command may fail
-to start.
+to start. Icon theme selection is explicit. Live catalog and icon watching
+are not yet connected to the view. This is an initial development branch.
 
-Run perldoc PXDE::Launcher for the full method guide.
+Run perldoc PXDE::Launcher and perldoc PXDE::Launcher::Window for method
+guides.
 
 MIT license. Copyright 2026 Joshua S. Day.
