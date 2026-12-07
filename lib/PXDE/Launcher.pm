@@ -65,6 +65,16 @@ sub icon_path ($self, $entry) {
     return undef unless defined($name) && length($name);
     return scalar $self->{icons}->lookup($name, size => $self->{icon_size}, formats => ['png', 'svg']);
 }
+sub icon_paths ($self, $entries) {
+    my $icons = $self->{icons};
+    # Work with the first published IconTheme as well as the batch API.
+    return [map { scalar $self->icon_path($_) } @$entries]
+        unless $icons->can('lookup_many');
+    my @names = map { scalar $_->icon } @$entries;
+    my @valid = grep { defined($_) && length($_) } @names;
+    my $paths = $icons->lookup_many(\@valid, size => $self->{icon_size}, formats => ['png', 'svg']);
+    return [map { defined($_) && length($_) ? $paths->{$_} : undef } @names];
+}
 sub launch ($self, $id, %opt) {
     my $entry = $self->{catalog}->entry($id);
     croak "Application is not visible: $id" unless $entry && $self->{catalog}->visible($entry);
@@ -130,6 +140,12 @@ main category go into Other.
 =head2 icon_path($entry)
 
 Returns a PNG or SVG filename, or undef if no icon is found.
+
+=head2 icon_paths($entries)
+
+Returns an array reference of icon filenames in the same order as the
+entries. Missing icons are undef. Uses batch lookup when the installed
+PXDE::IconTheme supports it.
 
 =head2 launch($id, %options)
 

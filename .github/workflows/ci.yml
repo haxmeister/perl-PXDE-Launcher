@@ -29,7 +29,7 @@ jobs:
           git -C /tmp/desktop-entry checkout c8822fc825cb66882e60acd031f9bd978e5e3ae4
           (cd /tmp/desktop-entry && perl Makefile.PL && make && make install)
           git clone https://github.com/haxmeister/perl-PXDE-IconTheme.git /tmp/icon-theme
-          git -C /tmp/icon-theme checkout d938fda43e0b090a1973c55b0d30b810e5d44af4
+          git -C /tmp/icon-theme checkout bb39bfef7452adf82699dede19849aad8ab89dfc
           (cd /tmp/icon-theme && perl Makefile.PL && make && make install)
       - name: Build and test including native windows
         env:

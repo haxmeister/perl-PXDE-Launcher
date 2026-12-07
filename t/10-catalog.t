@@ -30,6 +30,18 @@ is_deeply([map { $_->id } $launcher->applications(category => 'Other')], ['other
 ok(!defined $launcher->icon_path($catalog->entry('a.desktop')), 'missing icon is safe');
 my @missing = $launcher->icon_path($catalog->entry('a.desktop'));
 is_deeply(\@missing, [undef], 'missing icon returns one undef in list context');
+{
+    package Local::BatchIcons;
+    sub lookup_many ($self, $names, %options) {
+        $self->{names} = $names;
+        return { fixture => '/tmp/fixture.svg' };
+    }
+}
+my $batch_icons = bless {}, 'Local::BatchIcons';
+my $batch_launcher = PXDE::Launcher->new(catalog => $catalog, icons => $batch_icons);
+my @entries = map { $catalog->entry($_) } qw(a.desktop z.desktop b.desktop z.desktop);
+is_deeply($batch_launcher->icon_paths(\@entries), [undef, '/tmp/fixture.svg', undef, '/tmp/fixture.svg'], 'batch results preserve row order and missing icons');
+is_deeply($batch_icons->{names}, [qw(fixture fixture)], 'batch only looks up nonempty names');
 ok(!eval { $launcher->launch('hidden.desktop'); 1 }, 'hidden app cannot start');
 like($@, qr/not visible/, 'visibility error');
 ok(!eval { $launcher->launch('a.desktop'); 1 }, 'loop required for launch');
