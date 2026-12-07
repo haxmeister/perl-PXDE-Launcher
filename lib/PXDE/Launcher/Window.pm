@@ -96,19 +96,25 @@ sub _listen ($self) {
         });
     }
 }
-sub _rebuild ($self) {
+sub _rebuild ($self, $preserve = 0) {
     my @categories = ({id => '', label => 'All applications'}, $self->{launcher}->categories);
     $self->{category} = '' unless grep { $_->{id} eq $self->{category} } @categories;
     $self->{categories} = \@categories;
     $self->_el('categories')->set_inner_rml(PXDE::Launcher::View->category_markup(\@categories, $self->{category}));
-    $self->_results;
+    $self->_results($preserve);
 }
-sub _results ($self) {
+sub _results ($self, $preserve = 0) {
+    my $old = $preserve ? $self->selected_id : undef;
     my @entries = $self->{launcher}->applications(query => $self->{query}, category => $self->{category});
     $self->{entries} = \@entries;
     $self->{selected} = 0;
     $self->_el('apps')->set_inner_rml(PXDE::Launcher::View->app_markup($self->{launcher}, \@entries));
     $self->_el('apps')->set_scroll_offset(0, 0);
+    if (defined $old) {
+        for my $i (0 .. $#entries) {
+            if ($entries[$i]->id eq $old) { $self->_select($i); last }
+        }
+    }
     $self->_status('');
 }
 sub _status ($self, $text) {
@@ -127,7 +133,51 @@ sub category ($self, $id) {
 sub refresh ($self) {
     $self->{launcher}->refresh;
     $self->{launcher}->icons->invalidate;
-    $self->_rebuild;
+    $self->_rebuild(1);
+    $self->{dirty} = 0;
+}
+# Own only the monitor handles we created. Do not cancel a host's watcher.
+sub watch ($self, %opt) {
+    croak 'Launcher window is closed' unless $self->{context}->is_valid;
+    croak 'Launcher window is already watching' if $self->{catalog_watch} || $self->{icon_watch};
+    my $on_error = delete($opt{on_error}) // sub ($kind, $message) { warn "$kind monitor: $message" };
+    croak 'on_error must be a code reference' unless ref($on_error) eq 'CODE';
+    my $weak = $self;
+    weaken($weak);
+    my $loop = $self->{launcher}->loop;
+    my $ok = eval {
+        $self->{catalog_watch} = $self->{launcher}->catalog->watch(
+            %opt, loop => $loop,
+            on_change => sub ($catalog, $changes) { $weak->{dirty} = 1 if $weak },
+            on_error => sub ($watch, $message) { $on_error->('catalog', $message) },
+        );
+        $self->{icon_watch} = $self->{launcher}->icons->watch(
+            %opt, loop => $loop,
+            on_change => sub ($icons) { $weak->{dirty} = 1 if $weak },
+            on_error => sub ($watch, $message) { $on_error->('icons', $message) },
+        );
+        # Catalog watch starts with a scan, without an initial callback.
+        $self->{dirty} = 1;
+        1;
+    };
+    if (!$ok) {
+        my $error = $@;
+        $self->unwatch;
+        die $error;
+    }
+    return $self;
+}
+sub unwatch ($self) {
+    for my $key (qw(catalog_watch icon_watch)) {
+        my $handle = delete $self->{$key};
+        $handle->cancel if $handle;
+    }
+}
+sub needs_redraw ($self) { !!$self->{dirty} }
+sub _apply_changes ($self) {
+    return unless $self->{dirty};
+    $self->_rebuild(1);
+    $self->{dirty} = 0;
 }
 sub _select ($self, $index) {
     my $last = $#{$self->{entries}};
@@ -151,6 +201,11 @@ sub _select ($self, $index) {
 }
 sub activate ($self) {
     my $id = $self->selected_id // return;
+    # Do not launch a stale selection after an inotify update.
+    if ($self->{dirty}) {
+        $self->_apply_changes;
+        return unless ($self->selected_id // '') eq $id;
+    }
     my %options;
     if (my $on_exit = $self->{on_exit}) {
         $options{on_exit} = sub ($process) { $on_exit->($id, $process) };
@@ -164,20 +219,24 @@ sub activate ($self) {
     return $process;
 }
 sub show ($self) {
+    $self->_apply_changes;
     $self->window->show;
     $self->{context}->update;
     $self->_el('search')->focus;
 }
 sub hide ($self) { $self->window->hide }
 sub close ($self) {
+    $self->unwatch;
     $self->window->close if $self->{context}->is_valid;
 }
 sub draw ($self) {
     return unless $self->{context}->is_valid && $self->window->is_visible;
+    $self->_apply_changes;
     $self->{context}->update or die "Launcher update failed\n";
     $self->{context}->render or die "Launcher render failed\n";
     return 1;
 }
+sub DESTROY ($self) { $self->unwatch }
 1;
 
 __END__
@@ -225,11 +284,30 @@ flag and decides when to close it.
 =head2 draw
 
 Update and render when visible. Call this outside RmlUi callbacks.
-Returns true if a frame was drawn.
+Returns true if a frame was drawn. If watching, this also applies
+pending file changes.
 
 =head2 refresh
 
 Rescan desktop files, clear the icon cache, and update the app list.
+
+=head2 watch(%options), unwatch
+
+Start or stop monitoring desktop entries and icon folders through the
+existing Linux::Event loop. Call watch once per launcher model. It owns
+only the monitors it starts. The optional C<coalesce> delay is in seconds
+(default 0.05). C<on_error> receives the monitor name and error message.
+The default reports errors to standard error. Closing the window stops
+its monitors.
+
+=head2 needs_redraw
+
+True when file changes are waiting to be applied. The host should call
+draw when visible and this flag is true, even if SDL has no new events.
+A hidden window applies pending changes when shown. The current search,
+category, and selected app are kept if they still exist. Icon path changes
+are picked up; an image replaced at the same path may still be cached by
+RmlUi until the window is recreated.
 
 =head2 search($query), category($id), selected_id, activate
 

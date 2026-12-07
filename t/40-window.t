@@ -2,6 +2,7 @@ use v5.36;
 use Test::More;
 use File::Temp qw(tempdir);
 use File::Path qw(make_path);
+use Time::HiRes qw(time);
 use Linux::Event::Loop;
 use PXDE::Launcher;
 use PXDE::Launcher::Window;
@@ -21,7 +22,9 @@ for my $name (qw(Alpha Beta Gamma)) {
     close $fh or die $!;
 }
 my $loop = Linux::Event::Loop->new;
-my $launcher = PXDE::Launcher->new(loop => $loop,
+my $icons = PXDE::IconTheme->new(theme => 'hicolor', paths => ["$dir/icons"]);
+make_path("$dir/icons");
+my $launcher = PXDE::Launcher->new(loop => $loop, icons => $icons,
     catalog => PXDE::DesktopEntry::Catalog->new(data_dirs => [$dir]));
 my $panel = RmlUi::open_window(title => 'Host', width => 200, height => 80);
 my $ui = PXDE::Launcher::Window->new(launcher => $launcher);
@@ -73,6 +76,40 @@ ok($debug->window->is_visible, 'development window stays visible');
 $loop->run_for(2);
 is($exit_id, 'Alpha.desktop', 'exit callback identifies launched app');
 is($exit_status, 0, 'exit callback reports child status');
+$debug->watch(coalesce => 0.01);
+$debug->draw;
+ok(!$debug->needs_redraw, 'initial watch scan applied');
+$debug->hide;
+open my $new, '>', "$dir/applications/New.desktop" or die $!;
+print {$new} "[Desktop Entry]\nType=Application\nName=Aardvark\nExec=/bin/true\nCategories=Utility;\n";
+close $new or die $!;
+sub wait_dirty ($ui, $loop) {
+    my $deadline = time + 2;
+    $loop->run_once(50) until $ui->needs_redraw || time >= $deadline;
+    return $ui->needs_redraw;
+}
+ok(wait_dirty($debug, $loop), 'catalog change marks hidden window dirty');
+is($debug->selected_id, 'Alpha.desktop', 'hidden view not rebuilt yet');
+$debug->show;
+ok(!$debug->needs_redraw, 'show applies pending changes');
+is($debug->selected_id, 'Alpha.desktop', 'selection kept by ID after insertion');
+like($debug->document->get_element_by_id('app-0')->get_inner_rml, qr/Aardvark/, 'new app appears first');
+unlink "$dir/applications/New.desktop" or die $!;
+ok(wait_dirty($debug, $loop), 'removal reported');
+$debug->draw;
+like($debug->document->get_element_by_id('app-0')->get_inner_rml, qr/Alpha/, 'removed app disappears');
+open my $icon_file, '>', "$dir/icons/new.svg" or die $!;
+print {$icon_file} '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>';
+close $icon_file or die $!;
+ok(wait_dirty($debug, $loop), 'icon folder change reported');
+$debug->draw;
+$debug->unwatch;
+$debug->watch(coalesce => 0.01);
+$debug->draw;
 $debug->close;
+ok($launcher->catalog->watch(loop => $loop, on_change => sub ($catalog, $changes) {}), 'close releases catalog watch');
+$launcher->catalog->unwatch;
+ok($launcher->icons->watch(loop => $loop), 'close releases icon watch');
+$launcher->icons->unwatch;
 $panel->window->close;
 done_testing;

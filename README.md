@@ -66,8 +66,9 @@ command prefix, for example ['xfce4-terminal', '--disable-server', '--execute'].
 If RmlUi already has a native window, the launcher opens a second one.
 The host must pump SDL events for all windows and update and draw each
 visible window when needed. The launcher does not create its own loop
-or thread. It can be hidden and shown again. Call refresh to rescan
-desktop files and icons. Call close to destroy just the launcher.
+or thread. It can be hidden and shown again. Call watch to enable live desktop-file and icon-folder
+updates, and call draw when needs_redraw is true and the window is visible.
+Call refresh to rescan manually. Call close to destroy just the launcher.
 
 See examples/launcher.pl for a Linux::Event driver using the shared
 SDL event descriptor and a 50 ms fallback deadline. The descriptor
@@ -77,8 +78,11 @@ is only a readiness hint. SDL owns it; never read or close it yourself.
 
 D-Bus activation is not yet supported. The launcher uses the Exec fallback
 provided by PXDE::DesktopEntry. Apps without a usable Exec command may fail
-to start. Icon theme selection is explicit. Live catalog and icon watching
-are not yet connected to the view. This is an initial development branch.
+to start. Icon theme selection is explicit. The standalone example watches desktop files and icon folders using
+inotify, with no periodic scans. The search and selected app are kept
+when possible. Icons whose paths change are refreshed; a file replaced
+at the same path may remain in RmlUi's image cache until the window is
+recreated. This is an initial development branch.
 
 Run perldoc PXDE::Launcher and perldoc PXDE::Launcher::Window for method
 guides.

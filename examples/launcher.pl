@@ -31,16 +31,19 @@ my $ok = eval {
             }
         },
     );
+    $ui->watch;
     $ui->show;
     my $fd = RmlUi::event_fd();
     # SDL owns this fd and drains it in pump_events.
     $watch = $loop->watch(fd => $fd, read => sub {}) if defined $fd;
     my $deadline = 0;
     while (!$quit && $ui->window->is_visible && !$ui->window->close_requested) {
+        # Apply file changes before accepting clicks on the old list.
+        $ui->draw if $ui->needs_redraw;
         my $events = RmlUi::pump_events(256);
         last if !$ui->window->is_visible || $ui->window->close_requested;
         my $now = clock_gettime(CLOCK_MONOTONIC);
-        if ($events || $now >= $deadline) {
+        if ($events || $ui->needs_redraw || $now >= $deadline) {
             $ui->draw;
             $deadline = clock_gettime(CLOCK_MONOTONIC) + RmlUi::next_update_delay();
         }
