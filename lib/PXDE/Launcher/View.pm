@@ -5,7 +5,18 @@ use File::Spec;
 use Encode qw(decode FB_CROAK);
 
 sub document_path ($class) {
-    return File::Spec->rel2abs(dirname(__FILE__) . '/assets/launcher.rml');
+    my $dir = File::Spec->catdir(dirname(__FILE__), 'assets');
+    if (defined(my $root = $ENV{PXDE_THEME_DIR})) {
+        die "PXDE_THEME_DIR must be an absolute directory\n"
+            unless File::Spec->file_name_is_absolute($root) && -d $root;
+        my $override = File::Spec->catdir($root, 'launcher');
+        $dir = $override if -e $override || -l $override;
+    }
+    for my $name (qw(launcher.rml launcher.rcss)) {
+        my $path = File::Spec->catfile($dir, $name);
+        die "Missing launcher theme file: $path\n" unless -f $path && -r _;
+    }
+    return File::Spec->rel2abs(File::Spec->catfile($dir, 'launcher.rml'));
 }
 sub escape ($text) {
     $text //= '';

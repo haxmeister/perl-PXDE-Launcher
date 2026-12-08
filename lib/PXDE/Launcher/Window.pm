@@ -24,6 +24,12 @@ sub new ($class, %opt) {
     my $ok = eval {
         $self->{doc} = $ctx->load_document(PXDE::Launcher::View->document_path)
             or die "Cannot load launcher document\n";
+        for my $id (qw(search categories apps status)) {
+            die "Launcher theme is missing #$id\n" unless $self->_el($id);
+        }
+        die "Launcher theme #search must be a text input\n"
+            unless $self->_el('search')->tag_name eq 'input'
+                && ($self->_el('search')->get_attribute('type') // '') eq 'text';
         $self->_listen;
         if ($defer_build) { $self->{dirty} = 1 }
         else { $self->_rebuild }

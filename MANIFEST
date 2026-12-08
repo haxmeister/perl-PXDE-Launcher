@@ -17,3 +17,4 @@ t/50-remote.t
 Changes
 MANIFEST.SKIP
 SECURITY.md
+t/09-theme-path.t
