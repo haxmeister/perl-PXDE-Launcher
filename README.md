@@ -134,5 +134,8 @@ Keep IDs search (a text input), categories, apps and status. You can move
 or style them, but the launcher uses them to work. The app and category
 buttons use the app and category classes, and selected marks the active row.
 A missing launcher folder uses the bundled theme. A present folder must
-have both files. Restart the launcher (or its panel host) after changes.
+have both files. Save RML or RCSS to reload the launcher while it is open. A hidden
+launcher loads pending edits when shown. Use the original stylesheet
+link. To include editable local SVG artwork, insert a comment such as
+<!-- PXDE_SVG radar.svg --> in the RML. Save the SVG in the same folder.
 This setting is separate from the icon theme. Use trusted local assets.

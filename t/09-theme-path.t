@@ -23,4 +23,20 @@ is PXDE::Launcher::View->document_path, File::Spec->catfile($dir,'launcher.rml')
 $ENV{PXDE_THEME_DIR} = 'relative';
 eval { PXDE::Launcher::View->document_path };
 like $@, qr/absolute directory/, 'relative root rejected';
+$ENV{PXDE_THEME_DIR} = $root;
+sub put ($name, $text) {
+    open my $fh, '>', File::Spec->catfile($dir, $name) or die $!;
+    print {$fh} $text;
+    close $fh;
+}
+put('launcher.rml', '<rml><head><link type="text/rcss" href="launcher.rcss"/></head><body><!-- PXDE_SVG art.svg --></body></rml>');
+put('launcher.rcss', 'body { color: red; }');
+put('art.svg', '<svg width="1" height="1"><rect width="1" height="1"/></svg>');
+my $source = PXDE::Launcher::View->document_source;
+like $source, qr/color: red/, 'fresh external RCSS';
+like $source, qr/<svg width="1"/, 'inline SVG from local file';
+put('launcher.rcss', 'body { color: blue; }');
+like PXDE::Launcher::View->document_source, qr/color: blue/, 'stylesheet edit read';
+put('art.svg', '<svg width="2" height="2"><rect width="2" height="2"/></svg>');
+like PXDE::Launcher::View->document_source, qr/<svg width="2"/, 'SVG edit read';
 done_testing;

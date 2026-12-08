@@ -2,6 +2,8 @@ package PXDE::Launcher::Window;
 use v5.36;
 use Carp qw(croak);
 use Scalar::Util qw(weaken);
+use File::Basename qw(dirname);
+use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 use RmlUi 0.06;
 use RmlUi::Input qw(KI_UP KI_DOWN KI_RETURN KI_NUMPADENTER KI_ESCAPE);
 use PXDE::Launcher::View;
@@ -22,26 +24,88 @@ sub new ($class, %opt) {
         category => '', selected => 0, entries => [], categories => [],
         hide_on_launch => $hide_on_launch, on_exit => $on_exit }, $class;
     my $ok = eval {
-        $self->{doc} = $ctx->load_document(PXDE::Launcher::View->document_path)
-            or die "Cannot load launcher document\n";
-        for my $id (qw(search categories apps status)) {
-            die "Launcher theme is missing #$id\n" unless $self->_el($id);
-        }
-        die "Launcher theme #search must be a text input\n"
-            unless $self->_el('search')->tag_name eq 'input'
-                && ($self->_el('search')->get_attribute('type') // '') eq 'text';
+        $self->{theme_path} = PXDE::Launcher::View->document_path;
+        $self->{doc} = $self->_load_theme;
         $self->_listen;
         if ($defer_build) { $self->{dirty} = 1 }
         else { $self->_rebuild }
         $self->{doc}->show;
+        $self->_watch_theme if defined $ENV{PXDE_THEME_DIR};
         1;
     };
     if (!$ok) {
         my $error = $@;
-        eval { $ctx->window->close };
+        eval { $self->_unwatch_theme; $ctx->window->close };
         die $error;
     }
     return $self;
+}
+sub _load_theme ($self) {
+    my $path = $self->{theme_path};
+    my $doc = $self->{context}->load_document_from_string(
+        PXDE::Launcher::View->document_source($path), $path)
+        or die "Cannot load launcher document\n";
+    my $ok = eval {
+        for my $id (qw(search categories apps status)) {
+            die "Launcher theme is missing #$id\n" unless $doc->get_element_by_id($id);
+        }
+        my $search = $doc->get_element_by_id('search');
+        die "Launcher theme #search must be a text input\n"
+            unless $search->tag_name eq 'input' && ($search->get_attribute('type') // '') eq 'text';
+        1;
+    };
+    unless ($ok) { my $error = $@; $doc->close; die $error }
+    return $doc;
+}
+sub _watch_theme ($self) {
+    require Linux::Event::Kernel::Inotify;
+    my $weak = $self; weaken($weak);
+    my $mark = sub { $weak->{theme_due} = clock_gettime(CLOCK_MONOTONIC) + 0.1 if $weak };
+    my $changed = sub ($event) {
+        $mark->() if ($event->name // '') =~ /\A(?:launcher\.(?:rml|rcss)|[A-Za-z0-9_.-]+\.svg)\z/;
+    };
+    my $monitor = Linux::Event::Kernel::Inotify->new(loop => $self->{launcher}->loop,
+        on_overflow => sub { $mark->() });
+    $monitor->watch(dirname($self->{theme_path}), only_dir => 1,
+        on_close_write => $changed, on_moved_to => $changed,
+        on_delete => $changed, on_moved_from => $changed);
+    $self->{theme_monitor} = $monitor;
+}
+sub _theme_ready ($self) {
+    defined $self->{theme_due} && clock_gettime(CLOCK_MONOTONIC) >= $self->{theme_due};
+}
+sub _apply_theme ($self) {
+    return unless $self->_theme_ready;
+    delete $self->{theme_due};
+    eval { $self->reload_theme; 1 } or warn "Launcher theme reload failed: $@";
+}
+sub reload_theme ($self) {
+    my $old = $self->{doc};
+    my %saved = map { $_ => $self->{$_} } qw(entries categories selected category dirty);
+    my $status = $old->get_element_by_id('status')->get_inner_rml;
+    my $candidate;
+    my $ok = eval {
+        $candidate = $self->_load_theme;
+        $self->{doc} = $candidate;
+        $self->_el('search')->set_attribute('value', $self->{query});
+        $self->_rebuild(1);
+        $self->_el('status')->set_inner_rml($status);
+        $self->_listen;
+        $candidate->show;
+        $self->{context}->update or die "Launcher theme update failed\n";
+        1;
+    };
+    unless ($ok) {
+        my $error = $@;
+        $self->{doc} = $old;
+        @{$self}{keys %saved} = values %saved;
+        $candidate->close if $candidate;
+        die $error;
+    }
+    $old->close;
+    $self->{dirty} = 0;
+    $self->_el('search')->focus if $self->window->is_visible;
+    return 1;
 }
 sub context ($self) { $self->{context} }
 sub window ($self) { $self->{context}->window }
@@ -201,7 +265,7 @@ sub unwatch ($self) {
         $handle->cancel if $handle;
     }
 }
-sub needs_redraw ($self) { !!$self->{dirty} }
+sub needs_redraw ($self) { !!$self->{dirty} || $self->_theme_ready }
 sub _apply_changes ($self, $mark = undef) {
     return unless $self->{dirty};
     $self->_rebuild(1, $mark);
@@ -267,6 +331,7 @@ sub activate ($self) {
     return $process;
 }
 sub show ($self, $mark = undef) {
+    $self->_apply_theme;
     $self->_apply_changes($mark);
     $self->window->show;
     $mark->('show native window') if $mark;
@@ -277,16 +342,22 @@ sub show ($self, $mark = undef) {
 sub hide ($self) { $self->window->hide }
 sub close ($self) {
     $self->unwatch;
+    $self->_unwatch_theme;
     $self->window->close if $self->{context}->is_valid;
 }
 sub draw ($self) {
     return unless $self->{context}->is_valid && $self->window->is_visible;
+    $self->_apply_theme;
     $self->_apply_changes;
     $self->{context}->update or die "Launcher update failed\n";
     $self->{context}->render or die "Launcher render failed\n";
     return 1;
 }
-sub DESTROY ($self) { $self->unwatch }
+sub _unwatch_theme ($self) {
+    if (my $monitor = delete $self->{theme_monitor}) { $monitor->close }
+    delete $self->{theme_due};
+}
+sub DESTROY ($self) { $self->unwatch; $self->_unwatch_theme }
 1;
 
 __END__
@@ -358,6 +429,13 @@ only the monitors it starts. The optional C<coalesce> delay is in seconds
 (default 0.05). C<on_error> receives the monitor name and error message.
 The default reports errors to standard error. Closing the window stops
 its monitors.
+
+=head2 reload_theme
+
+Reload the current RML and RCSS files without closing the native window.
+Call outside callbacks. A failed load leaves the old document in place.
+When PXDE_THEME_DIR is set, file saves request a reload on the next draw
+or show. The current search and selection are kept when possible.
 
 =head2 needs_redraw
 
