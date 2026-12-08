@@ -2,6 +2,8 @@ use v5.36;
 use Test::More;
 use File::Temp qw(tempdir);
 use File::Path qw(make_path);
+use File::Copy qw(copy);
+use File::Basename qw(dirname);
 use Time::HiRes qw(time);
 use Linux::Event::Loop;
 use PXDE::Launcher;
@@ -117,5 +119,52 @@ ok($launcher->catalog->watch(loop => $loop, on_change => sub ($catalog, $changes
 $launcher->catalog->unwatch;
 ok($launcher->icons->watch(loop => $loop), 'close releases icon watch');
 $launcher->icons->unwatch;
+# Watch a separate user theme. Atomic saves and rejected documents must not
+# replace the native window, lose search state or drop keyboard controls.
+{
+    local $ENV{PXDE_THEME_DIR};
+    delete $ENV{PXDE_THEME_DIR};
+    my $original = PXDE::Launcher::View->document_path;
+    my $theme = "$dir/theme";
+    make_path("$theme/launcher");
+    for my $name (qw(launcher.rml launcher.rcss)) {
+        copy(dirname($original)."/$name", "$theme/launcher/$name") or die $!;
+    }
+    $ENV{PXDE_THEME_DIR} = $theme;
+    my $themed = PXDE::Launcher::Window->new(launcher => $launcher);
+    $themed->show;
+    $themed->search('a');
+    $themed->_select(1);
+    my $selected = $themed->selected_id;
+    my $window = $themed->window->native_handle->{window};
+    my $old = $themed->document;
+    my $path = "$theme/launcher/launcher.rml";
+    open my $in, '<', $path or die $!;
+    my $source = do { local $/; <$in> };
+    close $in;
+    sub replace_theme ($path, $text) {
+        open my $out, '>', "$path.tmp" or die $!;
+        print {$out} $text;
+        close $out or die $!;
+        rename "$path.tmp", $path or die $!;
+    }
+    replace_theme($path, '<rml><head><link type="text/rcss" href="launcher.rcss"/></head><body/></rml>');
+    ok wait_dirty($themed,$loop), 'theme atomic rename schedules reload';
+    { local $SIG{__WARN__} = sub {}; $themed->draw }
+    ok $old->is_valid, 'invalid theme keeps existing document';
+    is $themed->selected_id, $selected, 'invalid theme keeps selection';
+    my $updated = $source;
+    $updated =~ s{</body>}{<div id="theme-check">New theme</div></body>};
+    replace_theme($path, $updated);
+    ok wait_dirty($themed,$loop), 'corrected file schedules reload';
+    $themed->draw;
+    ok $themed->document->get_element_by_id('theme-check'), 'replacement document loaded';
+    is $themed->window->native_handle->{window}, $window, 'native window preserved';
+    is $themed->selected_id, $selected, 'selection preserved by ID';
+    is $themed->document->get_element_by_id('search')->get_attribute('value'), 'a', 'query preserved';
+    $themed->document->get_element_by_id('search')->dispatch_event('change', {value => 'beta'});
+    is $themed->selected_id, 'Beta.desktop', 'new search listener works';
+    $themed->close;
+}
 $panel->window->close;
 done_testing;

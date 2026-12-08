@@ -98,7 +98,7 @@ sub reload_theme ($self) {
     unless ($ok) {
         my $error = $@;
         $self->{doc} = $old;
-        @{$self}{keys %saved} = values %saved;
+        $self->{$_} = $saved{$_} for keys %saved;
         $candidate->close if $candidate;
         die $error;
     }
